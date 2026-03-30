@@ -50,6 +50,7 @@ A static JSON file that declares how the GC system should handle your pipeline's
   "files": {
     "intermediate": ["file1.json", "file2.json"],
     "final": ["output.pdf"],
+    "final_patterns": ["outputs/*.pptx"],
     "keep": ["state.json", "query_data.json"],
     "never_delete_root": [".cache.db"]
   }
@@ -62,12 +63,14 @@ A static JSON file that declares how the GC system should handle your pipeline's
 |------|-------------|----------|
 | `pipeline_state_stages` | Pipeline has an explicit state file with stage tracking | GC reads `file`, checks if `required_stage` is in the `stages_completed` array |
 | `file_exists` | Pipeline has no state file; completion = output exists | GC checks if `file` exists in the job directory |
+| `glob_exists` | Output filenames are dynamic (not known at manifest time) | GC checks if `pattern` matches any files in the job directory |
 
 ### Optional fields
 
 | Field | Type | Meaning |
 |-------|------|---------|
 | `input_files_are_intermediate` | `bool` | If `true`, all files in the job root that are not in `final` or `keep` are treated as intermediate (useful when the agent stages input files from SharePoint) |
+| `final_patterns` | `string[]` | Glob patterns for final output files (use instead of `final` when filenames are dynamic, e.g. `"outputs/*.pptx"`) |
 
 ### The `_uploaded` marker
 
@@ -96,18 +99,72 @@ The GC script has zero pipeline-specific logic — it trusts your manifest compl
 
 ---
 
-## 3. Reference Examples
+## 3. Deliverables Convention
+
+### When this applies
+
+If your MCP pipeline produces **final output files** intended for long-term storage (PDFs, PPTX decks, DOCX reports, HTML reports, etc.), those deliverables must be uploaded to SharePoint following the standard path convention.
+
+If your MCP is a stateless connector or only writes transient data, skip this section.
+
+### Standard SharePoint path
+
+All pipeline deliverables live under a shared root on the authenticated user's OneDrive:
+
+```
+OpenClaw/Deliverables/{Skill Name}/
+```
+
+Where `{Skill Name}` matches the human-readable pipeline name (title case, spaces allowed). Each pipeline owns exactly one subfolder:
+
+| Pipeline | SharePoint Folder |
+|----------|-------------------|
+| org-chart-reverser | `OpenClaw/Deliverables/Org Charts/` |
+| presentation-engine | `OpenClaw/Deliverables/Presentation Engine/` |
+| deep-research | `OpenClaw/Deliverables/Research Reports/` |
+
+### File naming
+
+Use the **canvas project slug** (the job directory name) as a subfolder or filename prefix to keep deliverables from different runs distinguishable:
+
+```
+# Single-file deliverable (org-chart, deep-research)
+OpenClaw/Deliverables/Org Charts/{slug}-org-chart.pdf
+OpenClaw/Deliverables/Research Reports/{Topic} - {YYYY-MM-DD}.html
+
+# Multi-file deliverable (presentation-engine)
+OpenClaw/Deliverables/Presentation Engine/{slug}/{Title}.pptx
+OpenClaw/Deliverables/Presentation Engine/{slug}/{Title}.docx
+```
+
+### Upload mechanism
+
+Deliverables are uploaded by the **orchestrating agent** (not the pipeline code) using `ms-graph-mcp.upload_from_canvas()`. The pipeline writes to the canvas; the agent handles delivery. Document the exact `upload_from_canvas` calls in your `SKILL.md` under a "Post-Pipeline: Delivery" section.
+
+### Adding a new pipeline
+
+When adding a new pipeline with deliverables:
+1. Choose a descriptive folder name under `OpenClaw/Deliverables/`
+2. Document the upload path in your `SKILL.md`
+3. Update the `ms-graph-mcp` SKILL.md DRIVE LAYOUT section to list the new folder
+4. Ensure your `gc_manifest.json` classifies outputs as `final` or `final_patterns`
+
+---
+
+## 4. Reference Examples
 
 ### Ephemeral job pattern (presentation-engine)
 
 Pipeline runs once, produces outputs, job directory is fully deletable after upload.
+Uses `glob_exists` completion check and `final_patterns` because output filenames
+are dynamic (derived from the LLM-chosen document title at runtime).
 
 ```json
 {
   "pipeline": "presentation-engine",
   "completion_check": {
-    "type": "file_exists",
-    "file": "outputs/Presentation.pptx"
+    "type": "glob_exists",
+    "pattern": "outputs/*.pptx"
   },
   "files": {
     "intermediate": [
@@ -116,9 +173,9 @@ Pipeline runs once, produces outputs, job directory is fully deletable after upl
       "outputs/intermediary_brain_v1_5.json",
       "outputs/intermediary_brain_v2.json"
     ],
-    "final": [
-      "outputs/Presentation.pptx",
-      "outputs/Report.docx"
+    "final_patterns": [
+      "outputs/*.pptx",
+      "outputs/*.docx"
     ],
     "keep": [],
     "input_files_are_intermediate": true
