@@ -4,15 +4,44 @@ Org-wide standards for all MCP repos in the rb-clawhub GitHub organization.
 
 ---
 
-## 1. SKILL.md
+## 1. Repo documentation
 
-Every repo that implements an MCP server **must** have a `SKILL.md` at the repo root. This file documents:
-- What the MCP does
-- Available tools with args and return types
-- Usage examples
-- Connection info
+Every MCP repo should have a top-level `README.md` that gives an
+orchestrating agent enough to use the server effectively:
 
-The `SKILL.md` is synced to the OpenClaw gateway via `sync_skills.py` and is the primary documentation surface for the orchestrating agent.
+- What the MCP does and when an agent should reach for it
+- The tool surface — inline, or linked from a separate `TOOLS.md` /
+  `WORKFLOWS.md` / topic-specific file
+- Connection info (transport, port, env vars, deploy path)
+- Filesystem conventions if the MCP touches shared volumes (canvas, vault, cache)
+
+### Philosophy
+
+OpenClaw orchestrators are general-purpose agents with reasoning plus a
+set of MCP tools they compose freely. We deliberately retired the
+earlier `SKILL.md` mandate — it sat awkwardly between scripted workflow
+and modular tool reference, and the intermediate layer added opacity
+without adding agent leverage. The model today is just **agent + MCP
+tools**: the agent reads the README and per-tool docstrings, makes
+decisions, and invokes tools. Repos document their tools clearly;
+agents do everything else.
+
+### Reference pattern: presentation-engine
+
+[presentation-engine](https://github.com/rb-clawhub/presentation-engine)
+is the cleanest example of the modular shape repos should converge
+toward: `README.md` as the entry point, `TOOLS.md` for the per-tool
+surface, plus narrower topic files (`WORKFLOWS.md`, `LIMITATIONS.md`,
+`MCP_SETUP.md`, `ARCHITECTURE.md`) as needed. No `SKILL.md`, no
+scripted "skill" layer between the tools and the agent.
+
+### Existing SKILL.md files
+
+Several older repos still have `SKILL.md` at the root. These are
+**legacy-acceptable** — no rush to migrate. When a repo's docs need
+substantive updates anyway, that's the natural moment to redistribute
+SKILL.md content into a README + topic-specific files following the
+presentation-engine pattern.
 
 ---
 
@@ -140,14 +169,14 @@ OpenClaw/Deliverables/Presentation Engine/{slug}/{Title}.docx
 
 ### Upload mechanism
 
-Deliverables are uploaded by the **orchestrating agent** (not the pipeline code) using `ms-graph-mcp.upload_from_canvas()`. The pipeline writes to the canvas; the agent handles delivery. Document the exact `upload_from_canvas` calls in your `SKILL.md` under a "Post-Pipeline: Delivery" section.
+Deliverables are uploaded by the **orchestrating agent** (not the pipeline code) using `ms-graph-mcp.upload_from_canvas()`. The pipeline writes to the canvas; the agent handles delivery. Document the exact `upload_from_canvas` calls in your repo docs (typically a "Post-Pipeline: Delivery" section in your `README.md` — or in `SKILL.md` for legacy repos that still keep one).
 
 ### Adding a new pipeline
 
 When adding a new pipeline with deliverables:
 1. Choose a descriptive folder name under `OpenClaw/Deliverables/`
-2. Document the upload path in your `SKILL.md`
-3. Update the `ms-graph-mcp` SKILL.md DRIVE LAYOUT section to list the new folder
+2. Document the upload path in your repo docs
+3. Update the `ms-graph-mcp` DRIVE LAYOUT documentation to list the new folder
 4. Ensure your `gc_manifest.json` classifies outputs as `final` or `final_patterns`
 
 ---
