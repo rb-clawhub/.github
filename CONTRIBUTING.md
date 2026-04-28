@@ -61,7 +61,7 @@ A static JSON file that declares how the GC system should handle your pipeline's
 
 | Type | When to Use | Behavior |
 |------|-------------|----------|
-| `pipeline_state_stages` | Pipeline has an explicit state file with stage tracking | GC reads `file`, checks if `required_stage` is in the `stages_completed` array |
+| `pipeline_state_stages` | Pipeline has an explicit state file with stage tracking | GC reads `file`, checks if `required_stage` (string) — or any item in `required_stages` (list, any-of) — is in the `stages_completed` array |
 | `file_exists` | Pipeline has no state file; completion = output exists | GC checks if `file` exists in the job directory |
 | `glob_exists` | Output filenames are dynamic (not known at manifest time) | GC checks if `pattern` matches any files in the job directory |
 
@@ -69,6 +69,7 @@ A static JSON file that declares how the GC system should handle your pipeline's
 
 | Field | Type | Meaning |
 |-------|------|---------|
+| `completion_check.required_stages` | `string[]` | Alternative to `required_stage` for `pipeline_state_stages` checks. Any-of match — completion fires if **any** stage name in the list is found in `stages_completed`. Useful for cross-version schema compatibility (e.g. when a stage gets renamed but old job dirs still exist on disk). Cannot be combined with `required_stage` in the same manifest. |
 | `input_files_are_intermediate` | `bool` | If `true`, all files in the job root that are not in `final` or `keep` are treated as intermediate (useful when the agent stages input files from SharePoint) |
 | `final_patterns` | `string[]` | Glob patterns for final output files (use instead of `final` when filenames are dynamic, e.g. `"outputs/*.pptx"`) |
 
@@ -155,9 +156,11 @@ When adding a new pipeline with deliverables:
 
 ### Ephemeral job pattern (presentation-engine)
 
-Pipeline runs once, produces outputs, job directory is fully deletable after upload.
-Uses `glob_exists` completion check and `final_patterns` because output filenames
-are dynamic (derived from the LLM-chosen document title at runtime).
+Pipeline runs once, produces a deck, job directory's outputs are fully
+deletable after upload. Uses `glob_exists` completion check and
+`final_patterns` because output filenames are dynamic (derived from the
+LLM-chosen document title at runtime). The source `blueprint.json` is
+preserved in `keep` so the deck remains re-renderable post-upload.
 
 ```json
 {
@@ -168,24 +171,31 @@ are dynamic (derived from the LLM-chosen document title at runtime).
   },
   "files": {
     "intermediate": [
-      "outputs/final_input.txt",
+      "outputs/blueprint.autofit.json",
       "outputs/intermediary_brain_v1.json",
       "outputs/intermediary_brain_v1_5.json",
-      "outputs/intermediary_brain_v2.json"
+      "outputs/intermediary_brain_v2.json",
+      "outputs/final_input.txt"
     ],
     "final_patterns": [
-      "outputs/*.pptx",
-      "outputs/*.docx"
+      "outputs/*.pptx"
     ],
-    "keep": [],
-    "input_files_are_intermediate": true
+    "keep": [
+      "blueprint.json",
+      "outputs/blueprint.json"
+    ],
+    "never_delete_root": []
   }
 }
 ```
 
 ### Persistent workspace pattern (org-chart-reverser)
 
-Pipeline runs iteratively, many files serve MCP query tools permanently. Job directory is never fully deleted.
+Pipeline runs iteratively, many files serve MCP query tools permanently.
+Job directory is never fully deleted. Note the `required_stages` (plural)
+form — the org renamed its terminal stage from `s4_pdf` to `render_pdf`
+in v0.2, and the manifest accepts either so legacy job dirs still pass
+the completion gate.
 
 ```json
 {
@@ -193,7 +203,7 @@ Pipeline runs iteratively, many files serve MCP query tools permanently. Job dir
   "completion_check": {
     "type": "pipeline_state_stages",
     "file": "pipeline_state.json",
-    "required_stage": "s4_pdf"
+    "required_stages": ["render_pdf", "s4_pdf"]
   },
   "files": {
     "intermediate": [
@@ -208,17 +218,17 @@ Pipeline runs iteratively, many files serve MCP query tools permanently. Job dir
     "keep": [
       "pipeline_state.json",
       "pipeline_metadata.json",
+      "cleaned.json",
       "ontology.json",
       "title_mappings.json",
       "org_nodes.json",
-      "cleaned.json",
       "career_edges.json",
-      "s4_payload.json",
       "supplementary_nodes.json",
       "supplementary_hints.json",
-      "adjacency.json",
-      "location_cache.json",
-      "research_hints.json"
+      "hints.json",
+      "location_normalizations.json",
+      "render_payload.json",
+      "adjacency.json"
     ],
     "never_delete_root": [
       ".apify_cache.db"
